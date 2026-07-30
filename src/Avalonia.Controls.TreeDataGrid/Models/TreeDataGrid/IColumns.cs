@@ -14,6 +14,9 @@ namespace Avalonia.Controls.Models.TreeDataGrid
     /// </remarks>
     public interface IColumns : IReadOnlyList<IColumn>, INotifyCollectionChanged
     {
+        /// <summary>
+        /// Raised when column layout (sizing, visibility, order, etc.) needs to be refreshed.
+        /// </summary>
         event EventHandler LayoutInvalidated;
 
         /// <summary>
@@ -21,7 +24,6 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         /// </summary>
         /// <param name="columnIndex">The cell column index or -1 for a row header.</param>
         /// <param name="rowIndex">The cell row index or -1 for a column header.</param>
-        /// <param name="availableSize">The measure constraint.</param>
         /// <param name="size">The measured size.</param>
         /// <returns>
         /// The desired size of the cell after column sizing has been applied.
@@ -65,5 +67,10 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         /// </summary>
         /// <param name="viewport">The current viewport.</param>
         void ViewportChanged(Rect viewport);
+
+        /// <summary>
+        /// Signal that the columns layout has changed.
+        /// </summary>
+        void InvalidateLayout();
     }
 }

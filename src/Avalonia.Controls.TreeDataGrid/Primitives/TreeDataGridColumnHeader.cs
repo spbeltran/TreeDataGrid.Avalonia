@@ -146,7 +146,9 @@ namespace Avalonia.Controls.Primitives
         {
             if (e.PropertyName == nameof(IColumn.CanUserResize) ||
                 e.PropertyName == nameof(IColumn.Header) ||
-                e.PropertyName == nameof(IColumn.SortDirection))
+                e.PropertyName == nameof(IColumn.SortDirection)
+                || e.PropertyName == nameof(IColumn.IsVisible)
+                )
                 UpdatePropertiesFromModel();
         }
 
@@ -165,7 +167,7 @@ namespace Avalonia.Controls.Primitives
 
             var pixelWidth = _model.Width.IsAbsolute ? _model.Width.Value : Bounds.Width;
 
-            if (double.IsNaN(pixelWidth) || double.IsInfinity(pixelWidth) || pixelWidth + e.Vector.X < 0)
+            if (!Double.IsFinite(pixelWidth) || pixelWidth + e.Vector.X < 0)
                 return;
 
             var width = new GridLength(pixelWidth + e.Vector.X, GridUnitType.Pixel);
@@ -174,9 +176,16 @@ namespace Avalonia.Controls.Primitives
 
         private void UpdatePropertiesFromModel()
         {
+            var oldVisibility = IsVisible;
             CanUserResize = _model?.CanUserResize ?? _owner?.CanUserResizeColumns ?? false;
             Header = _model?.Header;
+            Tag = _model?.Tag;
             SortDirection = _model?.SortDirection;
+            IsVisible = _model?.IsVisible == true;
+            if (IsVisible != oldVisibility)
+            {
+                _columns?.InvalidateLayout();
+            }            
         }
     }
 }

@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Linq.Expressions;
 using Avalonia.Experimental.Data;
 using Avalonia.Experimental.Data.Core;
-using Avalonia.Reactive;
 
 namespace Avalonia.Controls.Models.TreeDataGrid
 {
@@ -12,7 +11,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
     /// Base class for columns which select cell values from a model.
     /// </summary>
     /// <typeparam name="TModel">The model type.</typeparam>
-    /// <typeparam name="TModel">The value type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
     public abstract class ColumnBase<TModel, TValue> : ColumnBase<TModel>
         where TModel : class
     {
@@ -92,6 +91,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         /// </summary>
         public TypedBinding<TModel, TValue?> Binding { get; }
 
+        /// <inheritdoc/>
         public override Comparison<TModel?>? GetComparison(ListSortDirection direction)
         {
             if (!_canUserSort)
@@ -105,6 +105,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             };
         }
 
+        /// <inheritdoc/>
         protected TypedBindingExpression<TModel, TValue?> CreateBindingExpression(TModel model)
         {
             return Binding.Instance(model);

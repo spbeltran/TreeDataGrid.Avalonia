@@ -66,9 +66,12 @@ namespace Avalonia.Controls.Models.TreeDataGrid
 
         public bool IsThreeState { get; }
 
+        /// <inheritdoc/>
         public override ICell CreateCell(IRow<TModel> row)
         {
-            return new CheckBoxCell(CreateBindingExpression(row.Model), Binding.Write is null, IsThreeState);
+            var expression = CreateBindingExpression(row.Model);
+            var isReadOnlyObservable = BuildIsReadOnlyObservable(row.Model, Binding.Write is null);
+            return new CheckBoxCell(expression, expression, isReadOnlyObservable, IsThreeState);
         }
 
         private static Func<TModel, bool?> ToNullable(Expression<Func<TModel, bool>> getter)

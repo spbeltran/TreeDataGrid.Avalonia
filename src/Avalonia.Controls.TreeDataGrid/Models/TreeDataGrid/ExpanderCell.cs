@@ -1,8 +1,8 @@
 ﻿using System;
 using System.ComponentModel;
-using System.Reactive.Disposables;
-using Avalonia.Data;
+using Avalonia.Experimental.Data;
 using Avalonia.Experimental.Data.Core;
+using Avalonia.Reactive;
 
 namespace Avalonia.Controls.Models.TreeDataGrid
 {
@@ -12,7 +12,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         where TModel : class
     {
         private readonly ICell _inner;
-        private readonly CompositeDisposable _subscription = new();
+        private readonly IDisposable _subscription;
 
         public ExpanderCell(
             ICell inner,
@@ -24,25 +24,35 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             Row = row;
             row.PropertyChanged += RowPropertyChanged;
 
-            _subscription.Add(showExpander.Subscribe(x => Row.UpdateShowExpander(this, x)));
-
+            var expanderSubscription = ObservableExtensions.Subscribe(showExpander, x => Row.UpdateShowExpander(this, x));
             if (isExpanded is not null)
             {
-                _subscription.Add(isExpanded.Subscribe(x =>
+                var isExpandedSubscription = ObservableExtensions.Subscribe(isExpanded, x =>
                 {
                     if (x.HasValue)
                         IsExpanded = x.Value;
-                }));
+                });
+                _subscription = new CompositeDisposable(expanderSubscription, isExpandedSubscription);
+            }
+            else
+            {
+                _subscription = expanderSubscription;
             }
         }
 
+        /// <inheritdoc/>
         public bool CanEdit => _inner.CanEdit;
         public ICell Content => _inner;
+
+        /// <inheritdoc/>
         public BeginEditGestures EditGestures => _inner.EditGestures;
         public IExpanderRow<TModel> Row { get; }
         public bool ShowExpander => Row.ShowExpander;
+
+        /// <inheritdoc/>
         public object? Value => _inner.Value;
 
+        /// <inheritdoc/>
         public bool IsExpanded
         {
             get => Row.IsExpanded;
@@ -52,6 +62,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         object IExpanderCell.Content => Content;
         IRow IExpanderCell.Row => Row;
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             Row.PropertyChanged -= RowPropertyChanged;

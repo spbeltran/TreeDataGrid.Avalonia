@@ -41,6 +41,7 @@ namespace Avalonia.Controls.Primitives
         private bool _isInLayout;
         private bool _isWaitingForViewportUpdate;
         private IReadOnlyList<TItem>? _items;
+        private bool _isSubscribedToItemChanges;
         private RealizedStackElements? _measureElements;
         private RealizedStackElements? _realizedElements;
         private ScrollViewer? _scrollViewer;
@@ -53,7 +54,6 @@ namespace Avalonia.Controls.Primitives
             _recycleElement = RecycleElement;
             _recycleElementOnItemRemoved = RecycleElementOnItemRemoved;
             _updateElementIndex = UpdateElementIndex;
-            EffectiveViewportChanged += OnEffectiveViewportChanged;
         }
 
         public TreeDataGridElementFactory? ElementFactory
@@ -69,14 +69,12 @@ namespace Avalonia.Controls.Primitives
             {
                 if (_items != value)
                 {
-                    if (_items is INotifyCollectionChanged oldIncc)
-                        oldIncc.CollectionChanged -= OnItemsCollectionChanged;
+                    UnsubscribeFromItemChanges();
 
                     var oldValue = _items;
                     _items = value;
 
-                    if (_items is INotifyCollectionChanged newIncc)
-                        newIncc.CollectionChanged += OnItemsCollectionChanged;
+                    SubscribeToItemChanges();
 
                     RaisePropertyChanged(
                         ItemsProperty,
@@ -87,7 +85,7 @@ namespace Avalonia.Controls.Primitives
             }
         }
 
-        internal IReadOnlyList<Control?> RealizedElements => _realizedElements?.Elements ?? Array.Empty<Control>();
+        internal IReadOnlyList<Control?> RealizedElements => _realizedElements?.Elements ?? [];
 
         protected abstract Orientation Orientation { get; }
         protected Rect Viewport { get; private set; } = s_invalidViewport;
@@ -172,7 +170,7 @@ namespace Avalonia.Controls.Primitives
             if (_realizedElements is not null)
                 return _realizedElements.Elements.Where(x => x is not null)!;
             else
-                return Array.Empty<Control>();
+                return [];
         }
 
         public Control? TryGetElement(int index) => GetRealizedElement(index);
@@ -297,19 +295,22 @@ namespace Avalonia.Controls.Primitives
                 return default;
             }
 
+            var orientation = Orientation;
+
             // If we're bringing an item into view, ignore any layout passes until we receive a new
             // effective viewport.
             if (_isWaitingForViewportUpdate)
-                return DesiredSize;
+                return EstimateDesiredSize(orientation, items.Count);
 
             _isInLayout = true;
 
             try
             {
-                var orientation = Orientation;
-
                 _realizedElements ??= new();
                 _measureElements ??= new();
+
+                // We need to set the lastEstimatedElementSizeU before calling CalculateDesiredSize()
+                _ = EstimateElementSizeU();
 
                 // We handle horizontal and vertical layouts here so X and Y are abstracted to:
                 // - Horizontal layouts: U = horizontal, V = vertical
@@ -415,12 +416,22 @@ namespace Avalonia.Controls.Primitives
         {
             base.OnAttachedToVisualTree(e);
             _scrollViewer = this.FindAncestorOfType<ScrollViewer>();
+            
+            // Subscribing to this event adds a reference to 'this' in the layout manager.
+            // so this must be unsubscribed to avoid memory leaks.
+            EffectiveViewportChanged += OnEffectiveViewportChanged;
+            
+            SubscribeToItemChanges();
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromVisualTree(e);
             _scrollViewer = null;
+            
+            EffectiveViewportChanged -= OnEffectiveViewportChanged;
+
+            UnsubscribeFromItemChanges();
         }
 
         protected override void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
@@ -458,6 +469,24 @@ namespace Avalonia.Controls.Primitives
         protected virtual void UnrealizeElementOnItemRemoved(Control element)
         {
             UnrealizeElement(element);
+        }
+
+        private void SubscribeToItemChanges()
+        {
+            if (!_isSubscribedToItemChanges && _items is INotifyCollectionChanged newIncc)
+            {
+                newIncc.CollectionChanged += OnItemsCollectionChanged;
+                _isSubscribedToItemChanges = true;
+            }
+        }
+
+        private void UnsubscribeFromItemChanges()
+        {
+            if (_isSubscribedToItemChanges && _items is INotifyCollectionChanged oldIncc)
+            {
+                oldIncc.CollectionChanged -= OnItemsCollectionChanged;
+                _isSubscribedToItemChanges = false;
+            }
         }
 
         private void RealizeElements(
@@ -551,9 +580,21 @@ namespace Avalonia.Controls.Primitives
             var viewportStart = Orientation == Orientation.Horizontal ? viewport.X : viewport.Y;
             var viewportEnd = Orientation == Orientation.Horizontal ? viewport.Right : viewport.Bottom;
 
-            // Get or estimate the anchor element from which to start realization.
-            var itemCount = items.Count;
-            var (anchorIndex, anchorU) = GetOrEstimateAnchorElementForViewport(viewportStart, viewportEnd, itemCount);
+            // Get or estimate the anchor element from which to start realization. If we are
+            // scrolling to an element, use that as the anchor element. Otherwise, estimate the
+            // anchor element based on the current viewport.
+            int anchorIndex;
+            double anchorU;
+
+            if (_scrollToIndex >= 0 && _scrollToElement is not null)
+            {
+                anchorIndex = _scrollToIndex;
+                anchorU = _scrollToElement.Bounds.Top;
+            }
+            else
+            {
+                (anchorIndex, anchorU) = GetOrEstimateAnchorElementForViewport(viewportStart, viewportEnd, items.Count);
+            }
 
             // Check if the anchor element is not within the currently realized elements.
             var disjunct = anchorIndex < _realizedElements.FirstIndex ||
@@ -605,14 +646,33 @@ namespace Avalonia.Controls.Primitives
         {
             var item = items[index];
             var e = GetElementFromFactory(item, index);
-            e.IsVisible = true;
             RealizeElement(e, item, index);
+            e.IsVisible = true;
             if (e.GetVisualParent() is null)
             {
                 ((ISetLogicalParent)e).SetParent(this);
                 VisualChildren.Add(e);
             }
             return e;
+        }
+
+        private Size EstimateDesiredSize(Orientation orientation, int itemCount)
+        {
+            if (_scrollToIndex >= 0 && _scrollToElement is not null)
+            {
+                // We have an element to scroll to, so we can estimate the desired size based on the
+                // element's position and the remaining elements.
+                var remaining = itemCount - _scrollToIndex - 1;
+                var u = orientation == Orientation.Horizontal ?
+                    _scrollToElement.Bounds.Right :
+                    _scrollToElement.Bounds.Bottom;
+                var sizeU = u + (remaining * _lastEstimatedElementSizeU);
+                return orientation == Orientation.Horizontal ?
+                    new(sizeU, DesiredSize.Height) :
+                    new(DesiredSize.Width, sizeU);
+            }
+
+            return DesiredSize;
         }
 
         private double EstimateElementSizeU()
@@ -649,8 +709,8 @@ namespace Avalonia.Controls.Primitives
             return new Rect(
                 0,
                 0,
-                double.IsFinite(availableSize.Width) ? availableSize.Width : 0,
-                double.IsFinite(availableSize.Height) ? availableSize.Height : 0); 
+                Double.IsFinite(availableSize.Width) ? availableSize.Width : 0,
+                Double.IsFinite(availableSize.Height) ? availableSize.Height : 0); 
         }
 
         private void RecycleElement(Control element, int index)
@@ -663,8 +723,8 @@ namespace Avalonia.Controls.Primitives
             }
             else
             {
-                UnrealizeElement(element);
                 element.IsVisible = false;
+                UnrealizeElement(element);
                 ElementFactory!.RecycleElement(element);
                 _scrollViewer?.UnregisterAnchorCandidate(element);
             }
@@ -679,8 +739,8 @@ namespace Avalonia.Controls.Primitives
                 _focusedIndex = -1;
             }
 
-            UnrealizeElementOnItemRemoved(element);
             element.IsVisible = false;
+            UnrealizeElementOnItemRemoved(element);
             ElementFactory!.RecycleElement(element);
             _scrollViewer?.UnregisterAnchorCandidate(element);
         }

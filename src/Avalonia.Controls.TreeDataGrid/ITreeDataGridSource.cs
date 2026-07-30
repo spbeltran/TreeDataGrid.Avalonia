@@ -81,6 +81,11 @@ namespace Avalonia.Controls
         /// Clears the current sort.
         /// </summary>
         public void ClearSort();
+
+        /// <summary>
+        /// Removes any active sort and restores the source to its unsorted state.
+        /// </summary>
+        void Unsort();
     }
 
     /// <summary>
@@ -92,5 +97,13 @@ namespace Avalonia.Controls
         /// Gets or sets the items in the data source.
         /// </summary>
         new IEnumerable<TModel> Items { get; set; }
+
+        /// <summary>
+        /// Sorts the data source using the specified comparison.
+        /// </summary>
+        /// <param name="comparison">
+        /// A <see cref="Comparison{TModel}"/> delegate that defines the item order.
+        /// </param>
+        void Sort(Comparison<TModel>? comparison);
     }
 }

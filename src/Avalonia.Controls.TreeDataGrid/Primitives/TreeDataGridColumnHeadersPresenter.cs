@@ -8,6 +8,7 @@ namespace Avalonia.Controls.Primitives
 {
     public class TreeDataGridColumnHeadersPresenter : TreeDataGridColumnarPresenterBase<IColumn>, IChildIndexProvider
     {
+        /// <inheritdoc/>
         public event EventHandler<ChildIndexChangedEventArgs>? ChildIndexChanged;
 
         protected override Orientation Orientation => Orientation.Horizontal;
@@ -20,9 +21,12 @@ namespace Avalonia.Controls.Primitives
 
         protected override Size MeasureElement(int index, Control element, Size availableSize)
         {
-            var columns = (IColumns)Items!;
-            element.Measure(availableSize);
-            return columns.CellMeasured(index, -1, element.DesiredSize);
+            if (Items is IColumns columns)
+            {
+                element.Measure(availableSize);
+                return columns.CellMeasured(index, -1, element.DesiredSize);
+            }
+            return default;
         }
 
         protected override void RealizeElement(Control element, IColumn column, int index)
@@ -64,6 +68,7 @@ namespace Avalonia.Controls.Primitives
             InvalidateMeasure();
         }
 
+        /// <inheritdoc/>
         public int GetChildIndex(ILogical child)
         {
             if (child is TreeDataGridColumnHeader header)
@@ -73,6 +78,7 @@ namespace Avalonia.Controls.Primitives
             return -1;
         }
 
+        /// <inheritdoc/>
         public bool TryGetTotalCount(out int count)
         {
             if (Items is null)

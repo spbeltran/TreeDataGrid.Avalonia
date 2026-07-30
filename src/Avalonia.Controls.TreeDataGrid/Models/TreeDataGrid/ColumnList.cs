@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Avalonia.Collections;
 using Avalonia.Utilities;
 
 namespace Avalonia.Controls.Models.TreeDataGrid
@@ -7,19 +8,15 @@ namespace Avalonia.Controls.Models.TreeDataGrid
     /// <summary>
     /// An implementation of <see cref="IColumns"/> that stores its columns in a list.
     /// </summary>
-    public class ColumnList<TModel> : NotifyingListBase<IColumn<TModel>>, IColumns
+    public class ColumnList<TModel> : AvaloniaList<IColumn<TModel>>, IColumns
     {
         private bool _initialized;
         private double _viewportWidth;
 
+        /// <inheritdoc/>
         public event EventHandler? LayoutInvalidated;
 
-        public void AddRange(IEnumerable<IColumn<TModel>> items)
-        {
-            foreach (var item in items)
-                Add(item);
-        }
-
+        /// <inheritdoc/>
         public Size CellMeasured(int columnIndex, int rowIndex, Size size)
         {
             var column = (IUpdateColumnLayout)this[columnIndex];
@@ -27,6 +24,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             return new Size(column.CellMeasured(size.Width, rowIndex), size.Height);
         }
 
+        /// <inheritdoc/>
         public (int index, double x) GetColumnAt(double x)
         {
             var start = 0.0;
@@ -45,6 +43,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             return (-1, -1);
         }
 
+        /// <inheritdoc/>
         public double GetEstimatedWidth(double constraint)
         {
             var hasStar = false;
@@ -86,8 +85,10 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             return totalMeasured;
         }
 
+        /// <inheritdoc/>
         public void CommitActualWidths() => UpdateColumnSizes();
 
+        /// <inheritdoc/>
         public void SetColumnWidth(int columnIndex, GridLength width)
         {
             var column = this[columnIndex];
@@ -100,6 +101,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             }
         }
 
+        /// <inheritdoc/>
         public void ViewportChanged(Rect viewport)
         {
             if (_viewportWidth != viewport.Width)
@@ -196,5 +198,9 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         }
 
         private static double NotNaN(double v) => double.IsNaN(v) ? 0 : v;
+
+        void IColumns.InvalidateLayout() =>
+            LayoutInvalidated?.Invoke(this,EventArgs.Empty);
+
     }
 }

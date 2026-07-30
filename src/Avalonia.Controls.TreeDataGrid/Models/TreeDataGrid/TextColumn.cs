@@ -60,9 +60,12 @@ namespace Avalonia.Controls.Models.TreeDataGrid
 
         bool ITextSearchableColumn<TModel>.IsTextSearchEnabled => Options?.IsTextSearchEnabled ?? false;
 
+        /// <inheritdoc/>
         public override ICell CreateCell(IRow<TModel> row)
         {
-            return new TextCell<TValue?>(CreateBindingExpression(row.Model), Binding.Write is null, Options);
+            var expression = CreateBindingExpression(row.Model);
+            var isReadOnlyObservable = BuildIsReadOnlyObservable(row.Model, Binding.Write is null);
+            return new TextCell<TValue?>(expression, expression, isReadOnlyObservable, Options);
         }
 
         string? ITextSearchableColumn<TModel>.SelectValue(TModel model)

@@ -1,15 +1,15 @@
-﻿using System;
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
-using System.Reactive.Subjects;
 using Avalonia.Data;
+using Avalonia.Experimental.Data;
+using Avalonia.Experimental.Data.Core;
 using Avalonia.Media;
 
 namespace Avalonia.Controls.Models.TreeDataGrid
 {
     public class TextCell<T> : NotifyingBase, ITextCell, IDisposable, IEditableObject
     {
-        private readonly ISubject<BindingValue<T>>? _binding;
+        private readonly IObserver<BindingValue<T>>? _binding;
         private readonly ITextCellOptions? _options;
         private readonly IDisposable? _subscription;
         private string? _editText;
@@ -23,28 +23,46 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         }
 
         public TextCell(
-            ISubject<BindingValue<T>> binding,
-            bool isReadOnly,
+            IObserver<BindingValue<T>> bindingObserver,
+            IObservable<BindingValue<T>> bindingObservable,
+            IObservable<BindingValue<bool>> isReadOnlyObservable,
             ITextCellOptions? options = null)
         {
-            _binding = binding;
-            IsReadOnly = isReadOnly;
+            _binding = bindingObserver;
             _options = options;
 
-            _subscription = binding.Subscribe(x =>
-            {
-                if (x.HasValue)
-                    Value = x.Value;
-            });
+            _subscription = new CompositeDisposable(
+                ObservableExtensions.Subscribe(bindingObservable, x =>
+                {
+                    if (x.HasValue)
+                        Value = x.Value;
+                }),
+                ObservableExtensions.Subscribe(isReadOnlyObservable, x =>
+                {
+                    if (x.HasValue)
+                        IsReadOnly = x.Value;
+                }));
         }
 
+        /// <inheritdoc/>
         public bool CanEdit => !IsReadOnly;
+
+        /// <inheritdoc/>
         public BeginEditGestures EditGestures => _options?.BeginEditGestures ?? BeginEditGestures.Default;
-        public bool IsReadOnly { get; }
+
+        /// <inheritdoc/>
         public TextTrimming TextTrimming => _options?.TextTrimming ?? TextTrimming.None;
+
+        /// <inheritdoc/>
         public TextWrapping TextWrapping => _options?.TextWrapping ?? TextWrapping.NoWrap;
+
+        /// <inheritdoc/>
         public TextAlignment TextAlignment => _options?.TextAlignment ?? TextAlignment.Left;
 
+        /// <inheritdoc/>
+        public bool IsReadOnly { get; private set; }
+
+        /// <inheritdoc/>
         public string? Text
         {
             get
@@ -76,6 +94,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             }
         }
 
+        /// <inheritdoc cref="ICell.Value"/>
         public T? Value
         {
             get => _value;
@@ -88,15 +107,17 @@ namespace Avalonia.Controls.Models.TreeDataGrid
 
         object? ICell.Value => Value;
 
+        /// <inheritdoc/>
         public void BeginEdit()
         {
             if (!_isEditing && !IsReadOnly)
             {
-                _isEditing = true;
                 _editText = Text;
+                _isEditing = true;
             }
         }
 
+        /// <inheritdoc/>
         public void CancelEdit()
         {
             if (_isEditing)
@@ -106,6 +127,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             }
         }
 
+        /// <inheritdoc/>
         public void EndEdit()
         {
             if (_isEditing)
@@ -117,6 +139,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             }
         }
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             _subscription?.Dispose();

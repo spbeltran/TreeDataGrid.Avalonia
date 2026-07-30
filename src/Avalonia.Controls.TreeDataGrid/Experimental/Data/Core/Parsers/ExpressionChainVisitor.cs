@@ -2,14 +2,12 @@
 using System.Collections.Generic;
 using System.Linq.Expressions;
 
-#nullable enable
-
 namespace Avalonia.Data.Core.Parsers
 {
     public class ExpressionChainVisitor<TIn> : ExpressionVisitor
     {
         private readonly LambdaExpression _rootExpression;
-        private readonly List<Func<TIn, object>> _links = new();
+        private readonly List<Func<TIn, object>> _links = [];
         private Expression? _head;
 
         public ExpressionChainVisitor(LambdaExpression expression)
@@ -17,6 +15,19 @@ namespace Avalonia.Data.Core.Parsers
             _rootExpression = expression;
         }
 
+        /// <summary>
+        /// Builds an array of delegates which return the intermediate objects in the expression chain.
+        /// <example>
+        /// For example, if the expression is <c>x => x.Foo.Bar.Baz</c> then the links will be:
+        /// <code>
+        ///  - x => x
+        ///  - x => x.Foo
+        ///  - x => x.Foo.Bar
+        /// </code>
+        /// There is no delegate for the final property of the expression <c>x => x.Foo.Bar.Baz</c>.
+        /// </example>
+        /// </summary>
+    
         public static Func<TIn, object>[] Build<TOut>(Expression<Func<TIn, TOut>> expression)
         {
             var visitor = new ExpressionChainVisitor<TIn>(expression);
@@ -24,6 +35,7 @@ namespace Avalonia.Data.Core.Parsers
             return visitor._links.ToArray();
         }
 
+        /// <inheritdoc/>
         protected override Expression VisitBinary(BinaryExpression node)
         {
             var result = base.VisitBinary(node);
@@ -32,6 +44,7 @@ namespace Avalonia.Data.Core.Parsers
             return result;
         }
 
+        /// <inheritdoc/>
         protected override Expression VisitMember(MemberExpression node)
         {
             var result = base.VisitMember(node);
@@ -48,6 +61,7 @@ namespace Avalonia.Data.Core.Parsers
             return result;
         }
 
+        /// <inheritdoc/>
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             var result = base.VisitMethodCall(node);
@@ -64,6 +78,7 @@ namespace Avalonia.Data.Core.Parsers
             return result;
         }
 
+        /// <inheritdoc/>
         protected override Expression VisitParameter(ParameterExpression node)
         {
             if (node == _rootExpression.Parameters[0])
@@ -71,6 +86,7 @@ namespace Avalonia.Data.Core.Parsers
             return base.VisitParameter(node);
         }
 
+        /// <inheritdoc/>
         protected override Expression VisitUnary(UnaryExpression node)
         {
             var result = base.VisitUnary(node);

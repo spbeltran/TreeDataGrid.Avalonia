@@ -35,12 +35,14 @@ namespace Avalonia.Controls.Selection
 
         public int Count => _selectedColumns.Count * _selectedRows.Count;
 
+        /// <inheritdoc/>
         public bool SingleSelect
         {
             get => _selectedRows.SingleSelect;
             set => _selectedColumns.SingleSelect = _selectedRows.SingleSelect = value;
         }
 
+        /// <inheritdoc/>
         public CellIndex SelectedIndex
         {
             get => new(_selectedColumns.SelectedIndex, _selectedRows.SelectedIndex);
@@ -51,6 +53,7 @@ namespace Avalonia.Controls.Selection
             }
         }
 
+        /// <inheritdoc/>
         public IReadOnlyList<CellIndex> SelectedIndexes => _selectedIndexes;
 
         IEnumerable? ITreeDataGridSelection.Source
@@ -59,6 +62,7 @@ namespace Avalonia.Controls.Selection
             set => ((ITreeDataGridSelection)_selectedRows).Source = value;
         }
 
+        /// <inheritdoc/>
         public event EventHandler<TreeDataGridCellSelectionChangedEventArgs<TModel>>? SelectionChanged;
 
         event EventHandler? ITreeDataGridSelectionInteraction.SelectionChanged
@@ -73,6 +77,7 @@ namespace Avalonia.Controls.Selection
             remove => _untypedSelectionChanged -= value;
         }
 
+        /// <inheritdoc/>
         public bool IsSelected(CellIndex index) => IsSelected(index.ColumnIndex, index.RowIndex);
 
         /// <summary>
@@ -85,6 +90,7 @@ namespace Avalonia.Controls.Selection
             return _selectedColumns.IsSelected(columnIndex) && _selectedRows.IsSelected(rowIndex);
         }
 
+        /// <inheritdoc/>
         public void SetSelectedRange(CellIndex start, int columnCount, int rowCount)
         {
             SetSelectedRange(
@@ -121,8 +127,14 @@ namespace Avalonia.Controls.Selection
             };
 
             var anchor = shift ? _rangeAnchor : GetAnchor();
+
+#if !NET5_0_OR_GREATER
+            var columnIndex = Math.Min(Math.Max(anchor.x + x, 0), sender.Columns.Count - 1);
+            var rowIndex = Math.Min(Math.Max(anchor.y + y, 0), sender.Rows.Count - 1);
+#else
             var columnIndex = Math.Clamp(anchor.x + x, 0, sender.Columns.Count - 1);
             var rowIndex = Math.Clamp(anchor.y + y, 0, sender.Rows.Count - 1);
+#endif
 
             if (!shift)
                 Select(columnIndex, rowIndex);
@@ -133,6 +145,9 @@ namespace Avalonia.Controls.Selection
             sender.RowsPresenter?.BringIntoView(
                 rowIndex,
                 sender.ColumnHeadersPresenter?.TryGetElement(columnIndex)?.Bounds);
+
+            if (sender.TryGetCell(columnIndex, rowIndex) is { Focusable: true} targetCell)
+                targetCell.Focus();
         }
 
         void ITreeDataGridSelectionInteraction.OnPointerPressed(TreeDataGrid sender, PointerPressedEventArgs e)
@@ -140,12 +155,19 @@ namespace Avalonia.Controls.Selection
             // Select a cell on pointer pressed if:
             //
             // - It's a mouse click, not touch: we don't want to select on touch scroll gesture start
+            // - It's a pen secondary button press, we don't want to select on primary button scroll gesture start
             // - The cell isn't already selected: we don't want to deselect an existing multiple selection
             //   if the user is trying to drag multiple cells
             //
             // Otherwise select on pointer release.
+            var pointerSupportSelectionOnPress = e.Pointer.Type switch
+            {
+                PointerType.Mouse => true,
+                PointerType.Pen => e.GetCurrentPoint(null).Properties.IsRightButtonPressed,
+                _ => false
+            };
             if (!e.Handled &&
-                e.Pointer.Type == PointerType.Mouse &&
+                pointerSupportSelectionOnPress &&
                 e.Source is Control source &&
                 sender.TryGetCell(source, out var cell) &&
                 !IsSelected(cell.ColumnIndex, cell.RowIndex))
@@ -170,6 +192,18 @@ namespace Avalonia.Controls.Selection
                     PointerSelect(sender, cell, e);
             }
         }
+
+        bool ITreeDataGridSelectionInteraction.IsRowSelected(IRow rowModel) => false;
+
+        bool ITreeDataGridSelectionInteraction.IsRowSelected(int rowIndex) => false;
+
+        void ITreeDataGridSelectionInteraction.OnPreviewKeyDown(TreeDataGrid sender, KeyEventArgs e) { }
+
+        void ITreeDataGridSelectionInteraction.OnKeyUp(TreeDataGrid sender, KeyEventArgs e) { }
+
+        void ITreeDataGridSelectionInteraction.OnTextInput(TreeDataGrid sender, TextInputEventArgs e) { }
+
+        void ITreeDataGridSelectionInteraction.OnPointerMoved(TreeDataGrid sender, PointerEventArgs e) { }
 
         private void BeginBatchUpdate()
         {

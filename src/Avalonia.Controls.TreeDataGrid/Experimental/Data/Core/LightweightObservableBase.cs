@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -16,10 +17,11 @@ namespace Avalonia.Experimental.Data.Core
     public abstract class LightweightObservableBase<T> : IObservable<T>
     {
         private Exception? _error;
-        private List<IObserver<T>>? _observers = new List<IObserver<T>>();
+        private List<IObserver<T>>? _observers = [];
 
         public bool HasObservers => _observers?.Count > 0;
-        
+
+        /// <inheritdoc/>
         public IDisposable Subscribe(IObserver<T> observer)
         {
             _ = observer ?? throw new ArgumentNullException(nameof(observer));
@@ -67,7 +69,7 @@ namespace Avalonia.Experimental.Data.Core
             return new RemoveObserver(this, observer);
         }
 
-        void Remove(IObserver<T> observer)
+        private void Remove(IObserver<T> observer)
         {
             if (Volatile.Read(ref _observers) != null)
             {
@@ -89,11 +91,10 @@ namespace Avalonia.Experimental.Data.Core
             }
         }
 
-        sealed class RemoveObserver : IDisposable
+        private sealed class RemoveObserver : IDisposable
         {
-            LightweightObservableBase<T>? _parent;
-
-            IObserver<T>? _observer;
+            private LightweightObservableBase<T>? _parent;
+            private IObserver<T>? _observer;
 
             public RemoveObserver(LightweightObservableBase<T> parent, IObserver<T> observer)
             {
@@ -117,32 +118,61 @@ namespace Avalonia.Experimental.Data.Core
             if (Volatile.Read(ref _observers) != null)
             {
                 IObserver<T>[]? observers = null;
-                IObserver<T>? singleObserver = null;
+                int count = 0;
+
+                // Optimize for the common case of 1/2/3 observers.
+                IObserver<T>? observer0 = null;
+                IObserver<T>? observer1 = null;
+                IObserver<T>? observer2 = null;
                 lock (this)
                 {
                     if (_observers == null)
                     {
                         return;
                     }
-                    if (_observers.Count == 1)
+
+                    count = _observers.Count;
+                    switch (count)
                     {
-                        singleObserver = _observers[0];
-                    }
-                    else
-                    {
-                        observers = _observers.ToArray();
+                        case 3:
+                            observer0 = _observers[0];
+                            observer1 = _observers[1];
+                            observer2 = _observers[2];
+                            break;
+                        case 2:
+                            observer0 = _observers[0];
+                            observer1 = _observers[1];
+                            break;
+                        case 1:
+                            observer0 = _observers[0];
+                            break;
+                        case 0:
+                            return;
+                        default:
+                            {
+                                observers = ArrayPool<IObserver<T>>.Shared.Rent(count);
+                                _observers.CopyTo(observers);
+                                break;
+                            }
                     }
                 }
-                if (singleObserver != null)
+
+                if (observer0 != null)
                 {
-                    singleObserver.OnNext(value);
+                    observer0.OnNext(value);
+                    observer1?.OnNext(value);
+                    observer2?.OnNext(value);
                 }
-                else
+                else if (observers != null)
                 {
-                    foreach (var observer in observers!)
+                    for (int i = 0; i < count; i++)
                     {
-                        observer.OnNext(value);
+                        observers[i].OnNext(value);
+                        // Avoid memory leak by clearing the reference.
+                        observers[i] = null!;
                     }
+
+                    ArrayPool<IObserver<T>>.Shared.Return(observers);
                 }
             }
         }

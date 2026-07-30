@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
-#nullable enable
-
 namespace Avalonia.Controls.Selection
 {
     public abstract class TreeSelectionModelBase<T> : ITreeSelectionModel, INotifyPropertyChanged
@@ -33,6 +31,7 @@ namespace Avalonia.Controls.Selection
             Source = source;
         }
 
+        /// <inheritdoc/>
         public int Count 
         {
             get => _count;
@@ -46,6 +45,7 @@ namespace Avalonia.Controls.Selection
             }
         }
 
+        /// <inheritdoc/>
         public bool SingleSelect 
         {
             get => _singleSelect;
@@ -65,6 +65,7 @@ namespace Avalonia.Controls.Selection
             }
         }
 
+        /// <inheritdoc/>
         public IndexPath SelectedIndex 
         {
             get => _selectedIndex;
@@ -76,14 +77,19 @@ namespace Avalonia.Controls.Selection
             }
         }
 
+        /// <inheritdoc/>
         public IReadOnlyList<IndexPath> SelectedIndexes => _selectedIndexes ??= new(this);
+
+        /// <inheritdoc/>
         public T? SelectedItem
         {
             get => Source is null || _selectedIndex == default ? default : GetSelectedItemAt(_selectedIndex);
         }
 
+        /// <inheritdoc/>
         public IReadOnlyList<T?> SelectedItems => _selectedItems ??= new(this);
 
+        /// <inheritdoc/>
         public IndexPath AnchorIndex 
         {
             get => _anchorIndex;
@@ -96,6 +102,7 @@ namespace Avalonia.Controls.Selection
             }
         }
 
+        /// <inheritdoc/>
         public IndexPath RangeAnchorIndex
         {
             get => _rangeAnchorIndex;
@@ -140,8 +147,14 @@ namespace Avalonia.Controls.Selection
         }
 
         public event EventHandler<TreeSelectionModelSelectionChangedEventArgs<T>>? SelectionChanged;
+
+        /// <inheritdoc/>
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        /// <inheritdoc/>
         public event EventHandler<TreeSelectionModelIndexesChangedEventArgs>? IndexesChanged;
+
+        /// <inheritdoc/>
         public event EventHandler<TreeSelectionModelSourceResetEventArgs>? SourceReset;
 
         event EventHandler<TreeSelectionModelSelectionChangedEventArgs>? ITreeSelectionModel.SelectionChanged
@@ -152,12 +165,14 @@ namespace Avalonia.Controls.Selection
 
         public BatchUpdateOperation BatchUpdate() => new(this);
 
+        /// <inheritdoc/>
         public void BeginBatchUpdate()
         {
             _operation ??= new Operation(this);
             ++_operation.UpdateCount;
         }
 
+        /// <inheritdoc/>
         public void EndBatchUpdate()
         {
             if (_operation is null || _operation.UpdateCount == 0)
@@ -165,7 +180,8 @@ namespace Avalonia.Controls.Selection
             if (--_operation.UpdateCount == 0)
                 CommitOperation(_operation);
         }
-        
+
+        /// <inheritdoc/>
         public void Clear()
         {
             using var update = BatchUpdate();
@@ -174,6 +190,7 @@ namespace Avalonia.Controls.Selection
             o.SelectedIndex = default;
         }
 
+        /// <inheritdoc/>
         public void Deselect(IndexPath index)
         {
             if (!IsSelected(index))
@@ -182,7 +199,7 @@ namespace Avalonia.Controls.Selection
             using var update = BatchUpdate();
             var o = update.Operation;
 
-            o.DeselectedRanges ??= new();
+            o.DeselectedRanges ??= [];
             o.SelectedRanges?.Remove(index);
             o.DeselectedRanges.Add(index);
 
@@ -190,6 +207,7 @@ namespace Avalonia.Controls.Selection
                 o.SelectedIndex = GetFirstSelectedIndex(_root, except: o.DeselectedRanges);
         }
 
+        /// <inheritdoc/>
         public bool IsSelected(IndexPath index)
         {
             if (index == default)
@@ -198,6 +216,7 @@ namespace Avalonia.Controls.Selection
             return IndexRange.Contains(node?.Ranges, index[^1]);
         }
 
+        /// <inheritdoc/>
         public void Select(IndexPath index) => Select(index, updateRangeAnchorIndex: false);
 
         protected internal abstract IEnumerable<T>? GetChildren(T node);
@@ -436,7 +455,7 @@ namespace Avalonia.Controls.Selection
 
             if (!IsSelected(index))
             {
-                o.SelectedRanges ??= new();
+                o.SelectedRanges ??= [];
                 o.SelectedRanges.Add(index);
             }
 
@@ -519,8 +538,10 @@ namespace Avalonia.Controls.Selection
         {
             var result = 0;
 
-            foreach (var (parent, ranges) in selectedRanges.Ranges)
+            foreach (var row in selectedRanges.Ranges)
             {
+                var parent = row.Key;
+                var ranges = row.Value;
                 var node = GetOrCreateNode(parent);
 
                 if (node is not null)
@@ -537,8 +558,10 @@ namespace Avalonia.Controls.Selection
         {
             var result = 0;
 
-            foreach (var (parent, ranges) in selectedRanges.Ranges)
+            foreach (var row in selectedRanges.Ranges)
             {
+                var parent = row.Key;
+                var ranges = row.Value;
                 var node = GetOrCreateNode(parent);
 
                 if (node is not null)
@@ -612,7 +635,7 @@ namespace Avalonia.Controls.Selection
             return false;
         }
 
-        public struct BatchUpdateOperation : IDisposable
+        public record struct BatchUpdateOperation : IDisposable
         {
             private readonly TreeSelectionModelBase<T> _owner;
             private bool _isDisposed;
@@ -624,7 +647,7 @@ namespace Avalonia.Controls.Selection
                 owner.BeginBatchUpdate();
             }
 
-            internal Operation Operation => _owner._operation!;
+            internal readonly Operation Operation => _owner._operation!;
 
             public void Dispose()
             {

@@ -1,5 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
+using Avalonia.Data;
+using Avalonia.Experimental.Data;
 using Avalonia.Utilities;
 
 namespace Avalonia.Controls.Models.TreeDataGrid
@@ -9,6 +11,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
     /// </summary>
     /// <typeparam name="TModel">The model type.</typeparam>
     public abstract class ColumnBase<TModel> : NotifyingBase, IColumn<TModel>, IUpdateColumnLayout
+        where TModel : class
     {
         private double _actualWidth = double.NaN;
         private GridLength _width;
@@ -17,6 +20,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         private bool _starWidthWasConstrained;
         private object? _header;
         private ListSortDirection? _sortDirection;
+        private TypedBinding<TModel, bool>? _isReadOnlyBinding;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ColumnBase{TModel, TValue}"/> class.
@@ -34,6 +38,9 @@ namespace Avalonia.Controls.Models.TreeDataGrid
             _header = header;
             Options = options;
             SetWidth(width ?? GridLength.Auto);
+
+            if (options.IsReadOnlyGetter is { } isReadOnlyGetter)
+                _isReadOnlyBinding = TypedBinding<TModel>.OneWay(isReadOnlyGetter);
         }
 
         /// <summary>
@@ -51,7 +58,7 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         /// <remarks>
         /// To set the column width use <see cref="IColumns.SetColumnWidth(int, GridLength)"/>.
         /// </remarks>
-        public GridLength Width 
+        public GridLength Width
         {
             get => _width;
             private set => RaiseAndSetIfChanged(ref _width, value);
@@ -86,13 +93,32 @@ namespace Avalonia.Controls.Models.TreeDataGrid
         }
 
         /// <summary>
+        /// Gets or sets whether the column is visible.
+        /// </summary>
+        public bool IsVisible
+        {
+            get => Options.IsVisible;
+            set
+            {
+                if (Options.IsVisible != value)
+                {
+                    Options.IsVisible = value;
+                    RaisePropertyChanged(nameof(IsVisible));
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets or sets a user-defined object attached to the column.
         /// </summary>
         public object? Tag { get; set; }
 
         bool? IColumn.CanUserResize => Options.CanUserResizeColumn;
         double IUpdateColumnLayout.MinActualWidth => CoerceActualWidth(0);
-        double IUpdateColumnLayout.MaxActualWidth => CoerceActualWidth(double.PositiveInfinity);
+        double IUpdateColumnLayout.MaxActualWidth =>
+            IsVisible
+             ? CoerceActualWidth(double.PositiveInfinity)
+             : 0;
         bool IUpdateColumnLayout.StarWidthWasConstrained => _starWidthWasConstrained;
 
         /// <summary>
@@ -104,8 +130,20 @@ namespace Avalonia.Controls.Models.TreeDataGrid
 
         public abstract Comparison<TModel?>? GetComparison(ListSortDirection direction);
 
+        protected IObservable<BindingValue<bool>> BuildIsReadOnlyObservable(TModel model, bool isCollumnReadOnly)
+        {
+            if (!isCollumnReadOnly && _isReadOnlyBinding is not null)
+                return _isReadOnlyBinding.Instance(model);
+
+            return ObservableEx.SingleValue(new BindingValue<bool>(isCollumnReadOnly));
+        }
+
         double IUpdateColumnLayout.CellMeasured(double width, int rowIndex)
         {
+            if (!Options.IsVisible)
+            {
+                return 0;
+            }
             _autoWidth = Math.Max(NonNaN(_autoWidth), CoerceActualWidth(width));
             return Width.GridUnitType == GridUnitType.Auto || double.IsNaN(ActualWidth) ?
                 _autoWidth : ActualWidth;
