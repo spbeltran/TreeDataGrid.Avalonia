@@ -1,9 +1,12 @@
 ﻿using System;
+using System.Reflection;
 using Avalonia.Controls.Models.TreeDataGrid;
 using Avalonia.Controls.Selection;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Synnect.Manager.Utils.Extensions;
 
 namespace Avalonia.Controls.Primitives
 {
@@ -17,6 +20,7 @@ namespace Avalonia.Controls.Primitives
 
         private IColumns? _columns;
 
+        /// <inheritdoc/>
         public event EventHandler<ChildIndexChangedEventArgs>? ChildIndexChanged;
 
         public IColumns? Columns
@@ -128,6 +132,7 @@ namespace Avalonia.Controls.Primitives
             return this.FindAncestorOfType<TreeDataGrid>()?.SelectionInteraction;
         }
 
+        /// <inheritdoc/>
         public int GetChildIndex(ILogical child)
         {
             if (child is TreeDataGridRow row)
@@ -138,6 +143,7 @@ namespace Avalonia.Controls.Primitives
 
         }
 
+        /// <inheritdoc/>
         public bool TryGetTotalCount(out int count)
         {
             if (Items != null)
@@ -147,6 +153,29 @@ namespace Avalonia.Controls.Primitives
             }
             count = 0;
             return false;
+        }
+
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            base.OnPointerReleased(e);
+
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            if (e.Source is not TreeDataGridRowsPresenter) return;
+            var selection = GetSelection();
+            if (selection?.GetType() is not Type type) return;
+            if (!type.IsGenericType) return;
+            var currentType = type;
+            while (currentType != null)
+            { // Recursively check base types until we find the generic TreeSelectionModelBase<> type
+                if (currentType.IsGenericType && currentType.GetGenericTypeDefinition() == typeof(TreeSelectionModelBase<>)) break;
+                currentType = currentType.BaseType;
+            }
+            if (currentType == null) return;
+            if (type.GetProperty("SelectedIndexes")?.GetValue(selection) is not IReadOnlyList<IndexPath> selectedIndexes) return;
+
+            List<IndexPath> copy = [.. selectedIndexes];
+            var deselectMethod = type.GetMethod("Deselect");
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => copy.ForEach(x => deselectMethod?.Invoke(selection, [x])));
         }
     }
 }

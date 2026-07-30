@@ -59,7 +59,8 @@
                   <TreeDataGridRowsPresenter Name="PART_RowsPresenter"
                                              Columns="{TemplateBinding Columns}"
                                              ElementFactory="{TemplateBinding ElementFactory}"
-                                             Items="{TemplateBinding Rows}" />
+                                             Items="{TemplateBinding Rows}"
+                                             Background="Transparent"/>
                 </ScrollViewer>
               </DockPanel>
             </Border>
